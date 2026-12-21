@@ -3,7 +3,6 @@ require("dotenv").config();
 
 const express = require("express");
 const { connectDB } = require("./db");
-const { createBulkMoveJob } = require("./jobService");
 
 const app = express();
 let db;
