@@ -7,7 +7,9 @@
   "start:api": "node src/server.js",
   "start:worker": "node src/worker.js",
   "dev:api": "nodemon src/server.js",
-  "dev:worker": "nodemon src/worker.js"
+  "dev:worker": "nodemon src/worker.js",
+  "create:indexes": "node src/createIndexes.js",
+  "seed": "node scripts/seed.js"
 },
   "keywords": [],
   "author": "",

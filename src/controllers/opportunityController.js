@@ -4,6 +4,7 @@ const {
     createOpportunity,
     moveOpportunity
   } = require("../services/opportunityService");
+const { createBulkMoveJob } = require("../jobService");
 async function getOpportunities(req, res) {
   try {
     const workspaceId = req.header("X-Workspace-Id");
@@ -210,5 +211,61 @@ async function moveOpportunityStage(req, res) {
         message: "Failed to move opportunity"
       });
     }
-  }
-module.exports = { getOpportunities , postOpportunity, moveOpportunityStage};
+}
+async function bulkUpdateOpportunities(req, res) {
+    try {
+      const workspaceId = req.headers["x-workspace-id"];
+      const { filters = {}, targetStageId } = req.body;
+  
+      if (!ObjectId.isValid(workspaceId)) {
+        return res.status(400).json({ message: "Invalid workspace ID" });
+      }
+  
+      if (!targetStageId || typeof targetStageId !== "string") {
+        return res.status(400).json({ message: "targetStageId is required" });
+      }
+  
+      if (!filters || typeof filters !== "object" || Array.isArray(filters)) {
+        return res.status(400).json({ message: "Invalid filters" });
+      }
+  
+      const workspaceObjectId = new ObjectId(workspaceId);
+  
+      const pipeline = await req.db.collection("pipelines").findOne({
+        workspaceId: workspaceObjectId
+      });
+  
+      if (!pipeline) {
+        return res.status(404).json({ message: "Pipeline not found" });
+      }
+  
+      const targetStage = pipeline.stages.find(
+        stage => stage.id === targetStageId
+      );
+  
+      if (!targetStage) {
+        return res.status(400).json({ message: "Invalid target stage" });
+      }
+  
+      const job = await createBulkMoveJob(req.db, {
+        workspaceId: workspaceObjectId,
+        pipelineId: pipeline._id,
+        filters,
+        targetStageId,
+        idempotencyKey: req.header("Idempotency-Key")
+      });
+  
+      return res.status(202).json(job);
+    } catch (error) {
+      console.error("Bulk update failed:", error);
+      const statusCode = error.message.includes("Idempotency key")
+      ? 409
+      : 400;
+    
+    return res.status(statusCode).json({
+      message: error.message
+    });
+      
+    }
+}
+module.exports = { getOpportunities , postOpportunity, moveOpportunityStage, bulkUpdateOpportunities};
