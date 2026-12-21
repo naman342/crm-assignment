@@ -2,7 +2,8 @@ const { ObjectId } = require("mongodb");
 const {
     listOpportunities,
     createOpportunity,
-    moveOpportunity
+    moveOpportunity,
+    fetchBulkJobProgress
   } = require("../services/opportunityService");
 const { createBulkMoveJob } = require("../jobService");
 async function getOpportunities(req, res) {
@@ -262,10 +263,57 @@ async function bulkUpdateOpportunities(req, res) {
       ? 409
       : 400;
     
-    return res.status(statusCode).json({
-      message: error.message
-    });
+        return res.status(statusCode).json({
+            message: error.message
+        });
       
     }
 }
-module.exports = { getOpportunities , postOpportunity, moveOpportunityStage, bulkUpdateOpportunities};
+async function getBulkJobProgress(req, res) {
+    try {
+      const workspaceId = req.header("X-Workspace-Id");
+      const { jobId } = req.params;
+  
+      if (!ObjectId.isValid(workspaceId) || !ObjectId.isValid(jobId)) {
+        return res.status(400).json({ message: "Invalid workspaceId or jobId" });
+      }
+  
+      const job = await fetchBulkJobProgress(
+        req.db,
+        new ObjectId(workspaceId),
+        jobId
+      );
+  
+      if (!job) {
+        return res.status(404).json({ message: "Bulk job not found" });
+      }
+  
+      const isCompleted = [
+        "completed",
+        "completed_with_errors"
+      ].includes(job.status);
+  
+      const progress = isCompleted
+        ? 100
+        : job.total === 0
+          ? 100
+          : Math.floor((job.processed / job.total) * 100);
+  
+      return res.status(200).json({
+        jobId: job._id,
+        status: job.status,
+        total: job.total,
+        processed: job.processed,
+        succeeded: job.succeeded,
+        failed: job.failed,
+        progress,
+        createdAt: job.createdAt,
+        startedAt: job.startedAt,
+        completedAt: job.completedAt
+      });
+    } catch (error) {
+      console.error("Failed to get bulk job progress:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+module.exports = { getOpportunities , postOpportunity, moveOpportunityStage, bulkUpdateOpportunities, getBulkJobProgress};

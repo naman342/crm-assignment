@@ -134,5 +134,14 @@ async function moveOpportunity(db, workspaceId, opportunityId, targetStageId) {
       await session.endSession();
     }
 }
+
+async function fetchBulkJobProgress(db, workspaceId, jobId) {
+    const job = await db.collection("bulk_jobs").findOne({
+      _id: new ObjectId(jobId),
+      workspaceId
+    });
   
-module.exports = { listOpportunities , createOpportunity, moveOpportunity};
+    return job;
+  }
+  
+module.exports = { listOpportunities , createOpportunity, moveOpportunity, fetchBulkJobProgress};
