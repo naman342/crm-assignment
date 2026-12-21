@@ -3,8 +3,10 @@ require("dotenv").config();
 
 const express = require("express");
 const { connectDB } = require("./db");
+const { createBulkMoveJob } = require("./jobService");
 
 const app = express();
+let db;
 
 app.use(express.json());
 
@@ -18,7 +20,7 @@ app.get("/health", (req, res) => {
 
 async function startServer() {
   try {
-    await connectDB();
+    db = await connectDB();
 
     app.listen(process.env.PORT, () => {
       console.log(`API server running on port ${process.env.PORT}`);
