@@ -35,82 +35,104 @@ return db.collection("opportunities").findOne({
 });
 }
 
-
 async function moveOpportunity(db, workspaceId, opportunityId, targetStageId) {
-  const opportunities = db.collection("opportunities");
-  const pipelines = db.collection("pipelines");
-  const transitions = db.collection("transitions");
-
-  const opportunity = await opportunities.findOne({
-    _id: new ObjectId(opportunityId),
-    workspaceId
-  });
-
-  if (!opportunity) {
-    throw new Error("Opportunity not found");
-  }
-
-  const pipeline = await pipelines.findOne({
-    _id: opportunity.pipelineId,
-    workspaceId
-  });
-
-  if (!pipeline) {
-    throw new Error("Pipeline not found");
-  }
-
-  const targetStage = pipeline.stages.find(
-    stage => stage.id === targetStageId
-  );
-
-  if (!targetStage) {
-    throw new Error("Invalid target stage");
-  }
-
-  if (opportunity.stageId === targetStageId) {
-    throw new Error("Opportunity is already in this stage");
-  }
-
-  const now = new Date();
-
-  const changedBy = new ObjectId("00000000000000000000006e");
-
-  const result = await opportunities.updateOne(
-    {
-      _id: opportunity._id,
-      workspaceId,
-      version: opportunity.version
-    },
-    {
-      $set: {
-        stageId: targetStage.id,
-        stageOrder: targetStage.order,
-        updatedAt: now
-      },
-      $inc: {
-        version: 1
-      }
+    const session = db.client.startSession();
+  
+    try {
+        let updatedOpportunity;
+  
+        await session.withTransaction(async () => {
+        const opportunities = db.collection("opportunities");
+        const pipelines = db.collection("pipelines");
+        const transitions = db.collection("transitions");
+  
+        const opportunity = await opportunities.findOne(
+        {
+            _id: new ObjectId(opportunityId),
+            workspaceId
+          },
+          { session }
+        );
+  
+        if (!opportunity) {
+          throw new Error("Opportunity not found");
+        }
+  
+        const pipeline = await pipelines.findOne(
+          {
+            _id: opportunity.pipelineId,
+            workspaceId
+          },
+          { session }
+        );
+  
+        if (!pipeline) {
+          throw new Error("Pipeline not found");
+        }
+  
+        const targetStage = pipeline.stages.find(
+          stage => stage.id === targetStageId
+        );
+  
+        if (!targetStage) {
+          throw new Error("Invalid target stage");
+        }
+  
+        if (opportunity.stageId === targetStageId) {
+          throw new Error("Opportunity is already in this stage");
+        }
+  
+        const now = new Date();
+        const changedBy = new ObjectId("00000000000000000000006e");
+  
+        const result = await opportunities.updateOne({
+            _id: opportunity._id,
+            workspaceId,
+            version: opportunity.version
+          },
+          {
+            $set: {
+              stageId: targetStage.id,
+              stageOrder: targetStage.order,
+              updatedAt: now
+            },
+            $inc: {
+              version: 1
+            }
+          },
+          { session }
+        );
+  
+        if (result.modifiedCount === 0) {
+          throw new Error("Opportunity was modified by another request");
+        }
+        
+        await transitions.insertOne(
+          {
+            workspaceId,
+            pipelineId: opportunity.pipelineId,
+            opportunityId: opportunity._id,
+            fromStageId: opportunity.stageId,
+            toStageId: targetStage.id,
+            changedBy,
+            changedAt: now
+          },
+          { session }
+        );
+  
+        updatedOpportunity = await opportunities.findOne({
+            _id: opportunity._id,
+            workspaceId
+          },
+          { session }
+        );
+      });
+  
+      return updatedOpportunity;
+  
+    } finally {
+      await session.endSession();
     }
-  );
-
-  if (result.modifiedCount === 0) {
-    throw new Error("Opportunity was modified by another request");
-  }
-
-  await transitions.insertOne({
-    workspaceId,
-    pipelineId: opportunity.pipelineId,
-    opportunityId: opportunity._id,
-    fromStageId: opportunity.stageId,
-    toStageId: targetStage.id,
-    changedBy,
-    changedAt: now
-  });
-
-  return opportunities.findOne({
-    _id: opportunity._id,
-    workspaceId
-  });
 }
-
+  
 module.exports = { listOpportunities , createOpportunity, moveOpportunity};
