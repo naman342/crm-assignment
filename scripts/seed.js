@@ -181,8 +181,17 @@ async function seedWorkspace({
     now
   });
 
-  if (opportunities.length > 0) {
-    await db.collection("opportunities").insertMany(opportunities);
+  const BATCH_SIZE = 5000;
+  const opportunitiesCollection = db.collection("opportunities");
+
+  for (let i = 0; i < opportunities.length; i += BATCH_SIZE) {
+    const batch = opportunities.slice(i, i + BATCH_SIZE);
+
+    await opportunitiesCollection.insertMany(batch);
+
+    console.log(
+      `Inserted ${Math.min(i + BATCH_SIZE, opportunities.length)} / ${opportunities.length} opportunities`
+    );
   }
 
   console.log(`\nWorkspace: ${workspaceName}`);
