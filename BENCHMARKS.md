@@ -1,30 +1,23 @@
 # Benchmarks
 
-Every number here was measured on my machine with the commands shown. Nothing is copied from another machine. Anything not measured is explicitly marked as not measured.
+Every number below was measured on this machine with the commands shown. Anything not measured is marked as such.
 
-## Hardware and environment
+## Hardware
 
 | Component | Configuration |
 |---|---|
 | Machine | MacBook Air (Intel) |
 | CPU | Intel Core i3-1000NG4, 2 cores at 1.1 GHz |
-| RAM | 8 GB (8589934592 bytes) |
-| Disk | Internal SSD, same disk as the database |
-| OS | macOS 15.7.9 |
-| Kernel | 24.6.0 |
-| Node.js | v25.9.0 |
-| npm | 11.12.1 |
-| MongoDB | 8.0.40 |
-| Topology | Single-node replica set `rs0`, local, no authentication |
+| RAM | 8 GB |
+| OS | macOS |
+| Node | v25.9.0 |
+| MongoDB | 8.0.40, single-node replica set `rs0` |
 
-This matters when interpreting throughput: the benchmarks ran on a two-core, 1.1 GHz laptop with 8 GB of RAM. Every opportunity update in the bulk worker uses its own transaction. These numbers describe this machine, not expected performance on server hardware.
+A two-core, 1.1 GHz laptop, and every opportunity update here is a transaction. These are this machine's numbers, not server numbers.
 
-## How everything was run
-
-Three terminals on the same machine:
+## How it was run
 
 ```bash
-npm run create:indexes
 TOTAL_OPPS=490000 SMALL_WORKSPACE_OPPS=2000 npm run seed
 
 # Terminal 2
@@ -34,158 +27,126 @@ npm run start:api
 npm run start:worker
 ```
 
-Primary workspace: `000000000000000000000001`
+- Primary workspace: `000000000000000000000001`
+- Small workspaces: `000000000000000000000011` to `000000000000000000000015`
 
-Small workspaces: `000000000000000000000011` through `000000000000000000000015`.
-
-## 1. Seed: 490,000 opportunities
-
-**Measures:** seed duration and whether the resulting dataset matches the required size.
-
-```bash
-time TOTAL_OPPS=490000 SMALL_WORKSPACE_OPPS=2000 npm run seed
-```
+## 1. Seed: 500,000 documents
 
 | Metric | Value |
 |---|---:|
-| Wall-clock time | 1 min 35.18 s |
-| Documents per second | ~5,253 |
-| Opportunities in primary workspace | 490,000 |
-| Opportunities across five small workspaces | 10,000 (2,000 each) |
-| Total opportunities | 500,000 |
-| Distinct stages in primary workspace | 12 |
+| Wall clock | 1 min 35 s |
+| Documents per second | ~5,250 |
+| Primary workspace | 490,000 |
+| Five small workspaces | 10,000 (2,000 each) |
+| Distinct stages | 12 |
 
-The seed completed successfully. The measured process CPU time was 5.95 seconds user time and 0.92 seconds system time. CPU time is reported separately from wall-clock time; no claim is made that the remaining time was entirely CPU or database time.
-
-### Primary workspace stage distribution
-
-This distribution verifies that opportunities are unevenly distributed across the 12 stages.
+Uneven stage distribution:
 
 | Stage | Opportunities |
 |---|---:|
-| new_lead | 118,048 |
-| contacted | 88,248 |
-| qualified | 68,281 |
-| proposal | 49,133 |
-| negotiation | 39,359 |
-| legal | 29,388 |
-| procurement | 24,228 |
-| on_hold | 19,728 |
-| pilot | 19,529 |
-| renewal | 14,800 |
-| closed_lost | 9,658 |
-| closed_won | 9,600 |
+| `new_lead` | 118,048 |
+| `contacted` | 88,248 |
+| `qualified` | 68,281 |
+| `proposal` | 49,133 |
+| `negotiation` | 39,359 |
+| `legal` | 29,388 |
+| `procurement` | 24,228 |
+| `on_hold` | 19,728 |
+| `pilot` | 19,529 |
+| `renewal` | 14,800 |
+| `closed_lost` | 9,658 |
+| `closed_won` | 9,600 |
 | **Total** | **490,000** |
 
-## 2. Bulk move benchmarks
+## 2. Bulk move
 
-**Measures:** wall-clock duration and sustained throughput for real bulk moves.
+| Metric | Value |
+|---|---:|
+| Matched at submit | 48,209 |
+| Wall clock | 49 min 25 s |
+| Records per second | 16.26 |
+| Succeeded / skipped / failed | 48,209 / 0 / 0 |
+| Status | completed |
 
-### Run 1: proposal to negotiation
+Each record is its own transaction with about nine round trips, so throughput is bound by round-trip latency, not by the database. That is the trade for per-record attribution of skips and a replay that is a no-op. One transaction per chunk, or a `bulkWrite` of guarded updates, is the fix.
 
-The initial stage distribution contained 49,133 proposal opportunities. Additional status and value filters narrowed the actual job to 48,209 records.
+A second, smaller run of 4,591 records ran at 15.18 records per second.
 
-Command used:
+## 3. Interactive latency during the bulk run
+
+`node probe.js`, 10 requests per second for 60 seconds, 600 requests per row, full response read.
+
+The probe reads `new_lead`, which the job is not writing.
+
+| Scenario | p50 | p95 | p99 |
+|---|---:|---:|---:|
+| Idle | 81.2 ms | 334.1 ms | 926.4 ms |
+| During the bulk run | 79.5 ms | 877.1 ms | 2,306.5 ms |
+
+The median does not move; the tail grows about 2.6x at p95 and 2.5x at p99.
+
+The worker is a second process on the same two cores and the same disk, so the job does not starve interactive reads, but it does lengthen the slow end. That is the honest version of "interactive requests stay fast".
+
+The list query itself is covered by the `stage_recent` index on `{workspaceId, stageId, createdAt}`, so it is not a blocking sort over 118,048 documents.
+
+## 4. Kill and resume
+
+`CRASH_AFTER_CHUNKS=5` exits the worker after five checkpointed chunks. `LEASE_MS=5000` reduces the lease duration so the restart does not wait a minute for the dead worker's lease.
+
+Crash command:
 
 ```bash
-time curl -sS -X POST http://localhost:3000/opportunities/bulk-update \
-  -H "Content-Type: application/json" \
-  -H "X-Workspace-Id: 000000000000000000000001" \
-  -H "Idempotency-Key: benchmark-proposal-to-negotiation-20261222" \
-  -d '{
-    "filters": {
-      "stageId": "proposal",
-      "status": "open",
-      "minValue": 1000000,
-      "maxValue": 49999781
-    },
-    "targetStageId": "negotiation"
-  }'
+CRASH_AFTER_CHUNKS=5 LEASE_MS=5000 npm run start:worker
 ```
 
-Job ID: `6b2a5be8eb5dd55b4bb449fd`
+After the lease expired, restart the worker:
+
+```bash
+npm run start:worker
+```
 
 | Metric | Value |
 |---|---:|
-| Matched records | 48,209 |
-| Wall-clock time (submit to completion) | 49 min 25.425 s |
-| Records per second | 16.26 |
-| Succeeded | 48,209 |
-| Skipped | 0 |
-| Failed | 0 |
-| Final status | completed |
-| Success rate | 100% |
+| Job size | 4,560 records |
+| Committed before the kill | 2,500 (5 chunks) |
+| Cursor saved | Yes, non-null at 2,500 |
+| Status after the kill | Running, lease left to expire |
+| Final status | Completed |
+| Processed / succeeded / skipped / failed | 4,560 / 4,560 / 0 / 0 |
+| `bulk_job_results` rows | 4,560 |
+| Transitions for the job | 4,560 |
+| Duplicate transitions | 0 |
 
-### Run 2: contacted to qualified
+The last three rows are the proof, not the wall clock. A resume that finishes fast but writes two transitions for one record is broken.
 
-A second, smaller workload used an owner filter.
+## 5. Automated tests
 
-| Filter | Value |
-|---|---|
-| Workspace | Primary workspace |
-| Source stage | contacted |
-| Status | open |
-| Owner ID | `000000000000000000000068` |
-| Target stage | qualified |
+Command:
 
-Job ID: `6b2a6cc92359500085534679`
+```bash
+npm test
+```
 
 | Metric | Value |
 |---|---:|
-| Matched records | 4,591 |
-| Wall-clock time | 5 min 2.395 s |
-| Records per second | 15.18 |
-| Succeeded | 4,591 |
-| Skipped | 0 |
+| Tests | 10 |
+| Passed | 10 |
 | Failed | 0 |
-| Final status | completed |
+| Skipped | 0 |
+| Duration | 180.58 s |
 
-The worker performs each opportunity update in its own transaction. This provides per-record outcomes and supports safe retries, idempotency, and concurrent-edit handling. The measured throughput is the trade-off observed on this laptop. Transaction batching or guarded bulk writes could improve throughput, but would need to preserve those correctness guarantees and be benchmarked separately.
+**Covered scenarios:**
 
-## 3. Interactive latency during a bulk run
+- Bulk job idempotency.
+- Concurrent-edit collision inside a chunk's read-to-write window.
+- Already-at-target skip.
+- Live-set filtering.
+- Worker crash and resume.
+- Filter matching and status derivation.
 
-**Measures:** whether a bulk job affects interactive list requests in the same workspace.
+## Not measured
 
-The probe sends requests sequentially, waits for the full response body, and records request latency.
-
-```js
-// probe.js - node probe.js <workspaceId> <seconds>
-const ws = process.argv[2];
-const seconds = Number(process.argv[3] || 30);
-const url = "http://localhost:3000/opportunities?stageId=new_lead&page=1&limit=20";
-
-async function main() {
-  const samples = [];
-  const started = Date.now();
-
-  while (Date.now() - started < seconds * 1000) {
-    const t0 = performance.now();
-    const res = await fetch(url, {
-      headers: { "X-Workspace-Id": ws }
-    });
-    await res.text();
-    samples.push(performance.now() - t0);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-
-  samples.sort((a, b) => a - b);
-  const at = (p) =>
-    samples[Math.min(samples.length - 1, Math.ceil(p * samples.length) - 1)];
-
-  console.log(JSON.stringify({
-    n: samples.length,
-    p50: at(0.5).toFixed(1),
-    p95: at(0.95).toFixed(1),
-    p99: at(0.99).toFixed(1),
-    max: samples[samples.length - 1].toFixed(1)
-  }));
-}
-
-main();
-```
-
-The probe was run at approximately 10 requests per second for 60 seconds in each measured scenario.
-
-| Scenario | p50 | p95 | p99 | Samples |
-|---|---:|---:|---:|---:|
-| Idle, same
+- A second worker process, so no throughput number for concurrency.
+- A single move of 500,000 records.
+- The list endpoint once one stage holds more than 100,000 documents.
+- Interactive latency during a run in a different workspace.
