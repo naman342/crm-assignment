@@ -15,7 +15,7 @@ Design and trade-offs: [DESIGN.md](DESIGN.md). Measured numbers: [BENCHMARKS.md]
 - What they were used for: code review, finding bugs in the worker and the seed, and
   drafting this README, DESIGN.md and BENCHMARKS.md.
 - Every change was read, run and verified by me, and the numbers in BENCHMARKS.md are
-  measured on my machine.
+  measured on my machine.(specs mentioned at last)
 
 ## Prerequisites
 
@@ -145,3 +145,20 @@ See `.env.example`. Every variable has a default in code except `MONGODB_URI`.
 - Snapshot mode is not implemented. The job runs on the live filter set.
 - No per-workspace concurrency cap. Isolation is one job at a time plus chunk pacing.
 - No CI and no deployment.
+
+## Benchmark Environment
+
+All benchmark measurements were performed on the following machine:
+
+| Component | Specification |
+|---|---|
+| Machine | Apple MacBook Air (MacBookAir9,1) |
+| Processor | Dual-Core Intel Core i3 |
+| Memory | 8 GB RAM |
+| Operating System | macOS 15.7.9 (24G830) |
+| Node.js | v25.9.0 |
+| npm | 11.12.1 |
+| MongoDB | 8.0.40 |
+| Storage | PCI-Express SSD |
+
+Benchmark results are specific to this hardware and software environment. Performance may vary on machines with different CPU, memory, storage, operating system, or database configurations.
