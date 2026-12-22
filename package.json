@@ -10,7 +10,8 @@
   "dev:worker": "nodemon src/worker.js",
   "create:indexes": "node src/createIndexes.js",
   "seed": "node scripts/seed.js",
-  "test": "node --test"
+  "test": "node --test",
+  "setup": "node scripts/setup.js"
 },
   "keywords": [],
   "author": "",
