@@ -1,44 +1,42 @@
-require("dotenv").config();
+const test = require("node:test");
+const assert = require("node:assert/strict");
 
-const { MongoClient, ObjectId } = require("mongodb");
 const { buildOpportunityFilter } = require("../src/opportunityFilters");
-const assert = require("assert");
 
-async function runTest() {
-  const client = new MongoClient(process.env.MONGODB_URI);
+const {
+  setupTestDb,
+  cleanupTestDb,
+  seedOpportunities
+} = require("./fixture");
 
-  try {
-    await client.connect();
+test("opportunity filter matches seeded records", async (t) => {
+  const fixture = await setupTestDb();
 
-    const db = client.db(process.env.DB_NAME);
+  const {
+    client,
+    db,
+    dbName,
+    workspaceId,
+    pipelineId
+  } = fixture;
 
-    const workspaceId = new ObjectId("000000000000000000000001");
-    const pipelineId = new ObjectId("000000000000000000000002");
+  t.after(async () => cleanupTestDb(client, dbName));
 
-    const filters = {
-      stageId: "qualified",
-      status: "open"
-    };
+  await seedOpportunities(db, workspaceId, pipelineId, 3);
 
-    const query = buildOpportunityFilter(
-      filters,
-      workspaceId,
-      pipelineId
-    );
+  const filters = {
+    stageId: "qualified",
+    status: "open"
+  };
 
-    const count = await db.collection("opportunities").countDocuments(query);
+  const query = buildOpportunityFilter(
+    filters,
+    workspaceId,
+    pipelineId
+  );
 
-    console.log("Matching opportunities:", count);
+  const count = await db.collection("opportunities")
+    .countDocuments(query);
 
-    assert.strictEqual(count, 15);
-
-    console.log("Integration test passed!");
-  } catch (error) {
-    console.error("Integration test failed:", error);
-    process.exitCode = 1;
-  } finally {
-    await client.close();
-  }
-}
-
-runTest();
+  assert.equal(count, 3);
+});

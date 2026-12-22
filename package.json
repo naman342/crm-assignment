@@ -9,7 +9,8 @@
   "dev:api": "nodemon src/server.js",
   "dev:worker": "nodemon src/worker.js",
   "create:indexes": "node src/createIndexes.js",
-  "seed": "node scripts/seed.js"
+  "seed": "node scripts/seed.js",
+  "test": "node --test"
 },
   "keywords": [],
   "author": "",
