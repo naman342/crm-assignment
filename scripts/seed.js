@@ -6,48 +6,32 @@ const { MongoClient, ObjectId } = require("mongodb");
 const MONGO_URL = process.env.MONGODB_URI;
 const DB_NAME = process.env.DB_NAME || "crm_assignment";
 
-const TOTAL_OPPS = 100;
+const TOTAL_OPPS = 1200;
 const OWNERS = 20;
-const ABANDONED_RATE = 0.03;
 const EIGHTEEN_MONTHS = 18 * 30 * 24 * 60 * 60 * 1000;
 
-// Fixed IDs make this seed safe to run again.
 const workspaceId = new ObjectId("000000000000000000000001");
 const pipelineId = new ObjectId("000000000000000000000002");
 
 const STAGES = [
-  { id: "new_lead", name: "New Lead", order: 1, closedKind: null, weight: 20 },
-  { id: "contacted", name: "Contacted", order: 2, closedKind: null, weight: 16 },
-  { id: "qualified", name: "Qualified", order: 3, closedKind: null, weight: 14 },
-  { id: "proposal", name: "Proposal Sent", order: 4, closedKind: null, weight: 11 },
-  { id: "negotiation", name: "Negotiation", order: 5, closedKind: null, weight: 9 },
-  { id: "legal", name: "Legal Review", order: 6, closedKind: null, weight: 7 },
-  { id: "procurement", name: "Procurement", order: 7, closedKind: null, weight: 5 },
-  { id: "pilot", name: "Pilot", order: 8, closedKind: null, weight: 4 },
-  { id: "on_hold", name: "On Hold", order: 9, closedKind: null, weight: 2 },
-  { id: "renewal", name: "Renewal", order: 10, closedKind: null, weight: 2 },
-  { id: "closed_won", name: "Closed Won", order: 11, closedKind: "won", weight: 6 },
-  { id: "closed_lost", name: "Closed Lost", order: 12, closedKind: "lost", weight: 4 },
+  { id: "new_lead", name: "New Lead", order: 1, closedKind: null },
+  { id: "contacted", name: "Contacted", order: 2, closedKind: null },
+  { id: "qualified", name: "Qualified", order: 3, closedKind: null },
+  { id: "proposal", name: "Proposal Sent", order: 4, closedKind: null },
+  { id: "negotiation", name: "Negotiation", order: 5, closedKind: null },
+  { id: "legal", name: "Legal Review", order: 6, closedKind: null },
+  { id: "procurement", name: "Procurement", order: 7, closedKind: null },
+  { id: "pilot", name: "Pilot", order: 8, closedKind: null },
+  { id: "on_hold", name: "On Hold", order: 9, closedKind: null },
+  { id: "renewal", name: "Renewal", order: 10, closedKind: null },
+  { id: "closed_won", name: "Closed Won", order: 11, closedKind: "won" },
+  { id: "closed_lost", name: "Closed Lost", order: 12, closedKind: "lost" },
 ];
 
-// Shared status logic. API and worker will import this same function.
 function deriveStatus(stage) {
   if (stage.closedKind === "won") return "won";
   if (stage.closedKind === "lost") return "lost";
   return "open";
-}
-
-const TOTAL_WEIGHT = STAGES.reduce((sum, stage) => sum + stage.weight, 0);
-
-function pickStage() {
-  let random = Math.random() * TOTAL_WEIGHT;
-
-  for (const stage of STAGES) {
-    random -= stage.weight;
-    if (random < 0) return stage;
-  }
-
-  return STAGES[STAGES.length - 1];
 }
 
 async function createIndexes(db) {
@@ -109,6 +93,11 @@ async function createIndexes(db) {
       }
     }
   ]);
+
+  await db.collection("bulk_job_results").createIndex(
+    { jobId: 1, opportunityId: 1 },
+    { unique: true, name: "job_opportunity_unique" }
+  );
 }
 
 async function main() {
@@ -125,14 +114,14 @@ async function main() {
 
     console.log("Connected to MongoDB");
 
-    // Remove only this seed's previous data, never the entire database.
+    // Reset only this workspace's data.
     await db.collection("opportunities").deleteMany({ workspaceId });
     await db.collection("transitions").deleteMany({ workspaceId });
     await db.collection("bulk_jobs").deleteMany({ workspaceId });
+    await db.collection("bulk_job_results").deleteMany({ workspaceId });
     await db.collection("pipelines").deleteMany({ workspaceId });
     await db.collection("workspaces").deleteOne({ _id: workspaceId });
 
-    // Create indexes before inserting opportunities.
     await createIndexes(db);
 
     const now = Date.now();
@@ -147,7 +136,7 @@ async function main() {
       _id: pipelineId,
       workspaceId,
       name: "Sales Pipeline",
-      stages: STAGES.map(({ weight, closedKind, ...stage }) => stage),
+      stages: STAGES.map(({ closedKind, ...stage }) => stage),
       version: 1,
       createdAt: new Date(now - EIGHTEEN_MONTHS),
       updatedAt: new Date()
@@ -161,16 +150,9 @@ async function main() {
     );
 
     const opportunities = [];
-    const byStage = {};
-    const byStatus = {};
 
     for (let i = 0; i < TOTAL_OPPS; i++) {
-      const stage = pickStage();
-
-      const status =
-        stage.closedKind === null && Math.random() < ABANDONED_RATE
-          ? "abandoned"
-          : deriveStatus(stage);
+      const stage = STAGES[0];
 
       const createdAt = new Date(
         now - Math.floor(Math.random() * EIGHTEEN_MONTHS)
@@ -183,7 +165,7 @@ async function main() {
         name: `Deal ${i + 1}`,
         valueMinor: 50000 + Math.floor(Math.random() * (50000000 - 50000)),
         currency: "INR",
-        status,
+        status: deriveStatus(stage),
         stageId: stage.id,
         stageOrder: stage.order,
         ownerId: owners[Math.floor(Math.random() * owners.length)],
@@ -191,9 +173,6 @@ async function main() {
         createdAt,
         updatedAt: createdAt
       });
-
-      byStage[stage.id] = (byStage[stage.id] || 0) + 1;
-      byStatus[status] = (byStatus[status] || 0) + 1;
     }
 
     await db.collection("opportunities").insertMany(opportunities);
@@ -202,8 +181,7 @@ async function main() {
     console.log("Workspaces: 1");
     console.log("Pipelines: 1");
     console.log("Opportunities:", opportunities.length);
-    console.log("By stage:", byStage);
-    console.log("By status:", byStatus);
+    console.log("Stage distribution:", { new_lead: opportunities.length });
     console.log("Workspace ID:", workspaceId.toString());
 
   } finally {

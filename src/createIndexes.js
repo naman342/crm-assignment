@@ -9,7 +9,7 @@ async function createIndexes() {
   try {
     await client.connect();
 
-    const db = client.db(process.env.DB_NAME);
+    const db = client.db(process.env.DB_NAME || "crm_assignment");
 
     console.log("Creating MongoDB indexes...");
 
@@ -77,6 +77,17 @@ async function createIndexes() {
         },
         name: "by_job",
         sparse: true
+      },
+      {
+        key: {
+          jobId: 1,
+          opportunityId: 1
+        },
+        name: "job_opp",
+        unique: true,
+        partialFilterExpression: {
+          jobId: { $exists: true }
+        }
       }
     ]);
 
@@ -109,6 +120,18 @@ async function createIndexes() {
         }
       }
     ]);
+
+    // Bulk job results indexes
+    await db.collection("bulk_job_results").createIndex(
+      {
+        jobId: 1,
+        opportunityId: 1
+      },
+      {
+        unique: true,
+        name: "job_opportunity_unique"
+      }
+    );
 
     console.log("All indexes created successfully!");
 

@@ -62,7 +62,13 @@ async function createBulkMoveJob(db, request) {
     failed: 0,
     createdAt: new Date(),
     startedAt: null,
-    completedAt: null
+    completedAt: null,
+    cursor: null,
+    heartbeatAt: null,
+    leaseExpiresAt: null,
+    skipped: 0,
+    mode: "live",
+    errors: []
   };
 
   let result;

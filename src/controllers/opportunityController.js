@@ -288,29 +288,25 @@ async function getBulkJobProgress(req, res) {
         return res.status(404).json({ message: "Bulk job not found" });
       }
   
-      const isCompleted = [
-        "completed",
-        "completed_with_errors"
-      ].includes(job.status);
-  
-      const progress = isCompleted
-        ? 100
-        : job.total === 0
-          ? 100
-          : Math.floor((job.processed / job.total) * 100);
-  
+      const percent = job.total
+      ? Math.min(100, Math.round((job.processed / job.total) * 100))
+      : 0;
+
       return res.status(200).json({
-        jobId: job._id,
-        status: job.status,
-        total: job.total,
-        processed: job.processed,
-        succeeded: job.succeeded,
-        failed: job.failed,
-        progress,
-        createdAt: job.createdAt,
-        startedAt: job.startedAt,
-        completedAt: job.completedAt
+      jobId: job._id,
+      status: job.status,
+      total: job.total,
+      processed: job.processed,
+      succeeded: job.succeeded,
+      skipped: job.skipped,
+      failed: job.failed,
+      percent,
+      startedAt: job.startedAt,
+      finishedAt: job.finishedAt,
+      heartbeatAt: job.heartbeatAt,
+      leaseExpiresAt: job.leaseExpiresAt
       });
+
     } catch (error) {
       console.error("Failed to get bulk job progress:", error);
       return res.status(500).json({ message: "Internal server error" });
