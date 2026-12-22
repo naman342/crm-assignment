@@ -62,6 +62,6 @@ Completion occurs when the cursor runs out of matching records. A job can theref
 
 One job at a time, 500 records a chunk, 25 ms between chunks. That is pacing, not a cap: two worker processes could run two jobs in the same workspace. A real cap needs the claim to be per workspace.
 
-## Known limits. Counters 
+## Known limits. 
 
-re-aggregate every result row after every chunk, so the work grows with the square of the chunk count and that falls over first at 500,000. One transaction per record costs nine round trips. transitions becomes the largest collection. One worker is the ceiling. Result rows are never cleaned up.`
+Counters re-aggregate every result row after every chunk, so the work grows with the square of the chunk count and that falls over first at 500,000. One transaction per record costs nine round trips. transitions becomes the largest collection. One worker is the ceiling. Result rows are never cleaned up.`

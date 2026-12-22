@@ -1,3 +1,4 @@
+const { ObjectId } = require("mongodb");
 function buildOpportunityFilter(filters, workspaceId, pipelineId) {
     const query = {
       workspaceId,
@@ -9,7 +10,7 @@ function buildOpportunityFilter(filters, workspaceId, pipelineId) {
     }
   
     if (filters.ownerId) {
-      query.ownerId = filters.ownerId;
+      query.ownerId = new ObjectId(filters.ownerId);
     }
   
     if (filters.status) {
