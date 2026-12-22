@@ -1,6 +1,7 @@
 
 require("dotenv").config();
 const { deriveStatus } = require("../src/deriveStatus");
+const { createIndexes } = require("../src/createIndexes");
 
 const { MongoClient, ObjectId } = require("mongodb");
 
@@ -84,76 +85,6 @@ function validateConfiguration() {
   if (totalWeight !== 100) {
     throw new Error(`Stage weights must total 100, got ${totalWeight}`);
   }
-}
-
-async function createIndexes(db) {
-  await db.collection("pipelines").createIndexes([
-    {
-      key: { workspaceId: 1, name: 1 },
-      name: "workspace_name",
-      unique: true
-    }
-  ]);
-
-  await db.collection("opportunities").createIndexes([
-    {
-      key: { workspaceId: 1, pipelineId: 1, stageId: 1, _id: 1 },
-      name: "chunk_scan"
-    },
-    {
-      key: { workspaceId: 1, pipelineId: 1, _id: 1 },
-      name: "chunk_scan_any_filter"
-    },
-    {
-      key: { workspaceId: 1, ownerId: 1, status: 1, _id: 1 },
-      name: "owner_status"
-    },
-    {
-      key: { workspaceId: 1, updatedAt: -1, _id: -1 },
-      name: "recent"
-    }
-  ]);
-
-  await db.collection("transitions").createIndexes([
-    {
-      key: { opportunityId: 1, changedAt: -1 },
-      name: "opp_history"
-    },
-    {
-      key: { workspaceId: 1, changedAt: -1 },
-      name: "workspace_feed"
-    },
-    {
-      key: { jobId: 1, opportunityId: 1 },
-      name: "job_opp",
-      unique: true,
-      partialFilterExpression: { jobId: { $exists: true } }
-    }
-  ]);
-
-  await db.collection("bulk_jobs").createIndexes([
-    {
-      key: { workspaceId: 1, idempotencyKey: 1 },
-      name: "idem",
-      unique: true
-    },
-    {
-      key: { workspaceId: 1, createdAt: -1 },
-      name: "workspace_recent"
-    },
-    {
-      key: { status: 1 },
-      name: "running",
-      partialFilterExpression: {
-        status: { $in: ["queued", "running"] }
-      }
-    }
-  ]);
-
-  await db.collection("bulk_job_results").createIndex(
-    { jobId: 1, opportunityId: 1 },
-    { unique: true, name: "job_opportunity_unique" }
-  );
 }
 
 function createOwners() {

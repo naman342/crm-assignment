@@ -10,12 +10,10 @@ const { buildOpportunityFilter } = require("./opportunityFilters");
 const CHUNK = 500;
 const POLL_INTERVAL = 2000;
 const PACE_MS = 25;
-const LEASE_MS = 60_000;
+const LEASE_MS = Number(process.env.LEASE_MS ?? 60_000);
 
 const WORKER_ID = randomUUID();
 const SYSTEM_USER_ID = new ObjectId("00000000000000000000006e");
-
-const busyWorkspaces = new Set();
 
 const CRASH_AFTER_CHUNKS = Number(
   process.env.CRASH_AFTER_CHUNKS || 0
@@ -234,7 +232,6 @@ async function processJob(db, job) {
       const batch = await opportunities
         .find(batchQuery)
         .sort({ _id: 1 })
-        .hint("chunk_scan_any_filter")
         .limit(CHUNK)
         .toArray();
 
@@ -496,6 +493,17 @@ async function processJob(db, job) {
     console.log(`Job finished: ${job._id}, status: ${status}`);
 
   } catch (error) {
+    if (error.code === "WORKER_LEASE_LOST") {
+      console.log(`Lease lost for job ${job._id}. Job can be resumed.`);
+
+      await jobs.updateOne(
+        { _id: job._id },
+        { $set: { heartbeatAt: new Date() } }
+      );
+
+      return;
+    }
+
     console.error(`Job ${job._id} failed:`, error.message);
 
     await jobs.updateOne(
@@ -528,16 +536,11 @@ async function startWorker() {
 
     while (true) {
       try {
-        const busyIds = [...busyWorkspaces].map(
-          id => new ObjectId(id)
-        );
-
         const now = new Date();
 
         const job = await jobs.findOneAndUpdate(
           {
             status: { $in: ["queued", "running"] },
-            workspaceId: { $nin: busyIds },
             $or: [
               { leaseExpiresAt: null },
               { leaseExpiresAt: { $lt: now } },
@@ -567,21 +570,7 @@ async function startWorker() {
           await sleep(POLL_INTERVAL);
           continue;
         }
-
-        const workspaceKey = job.workspaceId.toString();
-
-        if (busyWorkspaces.has(workspaceKey)) {
-          await sleep(POLL_INTERVAL);
-          continue;
-        }
-
-        busyWorkspaces.add(workspaceKey);
-
-        try {
-          await processJob(db, job);
-        } finally {
-          busyWorkspaces.delete(workspaceKey);
-        }
+        await processJob(db, job);
 
       } catch (error) {
         console.error("Worker error:", error.message);

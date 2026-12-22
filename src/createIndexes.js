@@ -3,14 +3,7 @@ require("dotenv").config();
 
 const { MongoClient } = require("mongodb");
 
-async function createIndexes() {
-  const client = new MongoClient(process.env.MONGODB_URI);
-
-  try {
-    await client.connect();
-
-    const db = client.db(process.env.DB_NAME || "crm_assignment");
-
+async function createIndexes(db) {
     console.log("Creating MongoDB indexes...");
 
     // Opportunities indexes
@@ -142,14 +135,30 @@ async function createIndexes() {
     );
 
     console.log("All indexes created successfully!");
-
-  } catch (error) {
-    console.error("Index creation failed:", error);
-    process.exitCode = 1;
-
-  } finally {
-    await client.close();
-  }
 }
 
-createIndexes();
+module.exports = { createIndexes };
+
+if (require.main === module) {
+    async function main() {
+      const client = new MongoClient(process.env.MONGODB_URI);
+
+      try {
+        await client.connect();
+
+        const db = client.db(process.env.DB_NAME || "crm_assignment");
+
+        console.log("Creating MongoDB indexes...");
+        await createIndexes(db);
+
+      } catch (error) {
+        console.error("Index creation failed:", error);
+        process.exitCode = 1;
+
+      } finally {
+        await client.close();
+      }
+    }
+
+    main();
+}

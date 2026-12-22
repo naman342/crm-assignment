@@ -1,4 +1,5 @@
 const { ObjectId } = require("mongodb");
+const { deriveStatus } = require("../deriveStatus");
 const {
     listOpportunities,
     createOpportunity,
@@ -69,7 +70,6 @@ async function postOpportunity(req, res) {
         name,
         valueMinor,
         currency,
-        status,
         stageId,
         ownerId
       } = req.body;
@@ -78,7 +78,6 @@ async function postOpportunity(req, res) {
         !name ||
         valueMinor === undefined ||
         !currency ||
-        !status ||
         !stageId ||
         !ownerId
       ) {
@@ -86,13 +85,7 @@ async function postOpportunity(req, res) {
           message: "All opportunity fields are required"
         });
       }
-  
-      if (!["open", "won", "lost", "abandoned"].includes(status)) {
-        return res.status(400).json({
-          message: "Invalid opportunity status"
-        });
-      }
-  
+
       if (!Number.isInteger(valueMinor) || valueMinor < 0) {
         return res.status(400).json({
           message: "valueMinor must be a non-negative integer"
@@ -133,7 +126,7 @@ async function postOpportunity(req, res) {
         name,
         valueMinor,
         currency,
-        status,
+        status: deriveStatus(stage),
         stageId: stage.id,
         stageOrder: stage.order,
         ownerId: new ObjectId(ownerId),
