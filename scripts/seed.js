@@ -101,6 +101,10 @@ async function createIndexes(db) {
       name: "chunk_scan"
     },
     {
+      key: { workspaceId: 1, pipelineId: 1, _id: 1 },
+      name: "chunk_scan_any_filter"
+    },
+    {
       key: { workspaceId: 1, ownerId: 1, status: 1, _id: 1 },
       name: "owner_status"
     },
@@ -228,11 +232,7 @@ async function seedWorkspace({
     _id: pipelineId,
     workspaceId,
     name: "Sales Pipeline",
-    stages: STAGES.map(({ id, name, order }) => ({
-      id,
-      name,
-      order
-    })),
+    stages: STAGES.map(({ weight, ...stage }) => stage),
     version: 1,
     createdAt: new Date(now - EIGHTEEN_MONTHS),
     updatedAt: new Date()

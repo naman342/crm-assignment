@@ -234,6 +234,7 @@ async function processJob(db, job) {
       const batch = await opportunities
         .find(batchQuery)
         .sort({ _id: 1 })
+        .hint("chunk_scan_any_filter")
         .limit(CHUNK)
         .toArray();
 

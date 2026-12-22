@@ -27,6 +27,14 @@ async function createIndexes() {
       {
         key: {
           workspaceId: 1,
+          pipelineId: 1,
+          _id: 1
+        },
+        name: "chunk_scan_any_filter"
+      },
+      {
+        key: {
+          workspaceId: 1,
           ownerId: 1,
           status: 1,
           _id: 1
