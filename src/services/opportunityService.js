@@ -1,5 +1,7 @@
 
 const { ObjectId } = require("mongodb");
+const { deriveStatus } = require("../deriveStatus");
+
 async function listOpportunities(db, workspaceId, stageId, page, limit) {
     const query = {
       workspaceId,
@@ -94,6 +96,7 @@ async function moveOpportunity(db, workspaceId, opportunityId, targetStageId) {
             $set: {
               stageId: targetStage.id,
               stageOrder: targetStage.order,
+              status: deriveStatus(targetStage),
               updatedAt: now
             },
             $inc: {

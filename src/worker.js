@@ -1,5 +1,6 @@
 
 require("dotenv").config();
+const { deriveStatus } = require("./deriveStatus");
 
 const { connectDB } = require("./db");
 const { ObjectId } = require("mongodb");
@@ -220,6 +221,7 @@ async function processJob(db, job) {
     );
 
     let lastId = job.cursor ?? null;
+    let cursorExhausted = false;
 
     // Always rebuild counters from durable results.
     await reconcileCounters(db, job);
@@ -236,6 +238,7 @@ async function processJob(db, job) {
         .toArray();
 
       if (batch.length === 0) {
+        cursorExhausted = true;
         break;
       }
 
@@ -330,6 +333,7 @@ async function processJob(db, job) {
                 $set: {
                   stageId: targetStage.id,
                   stageOrder: targetStage.order,
+                  status: deriveStatus(targetStage),
                   updatedAt: now
                 },
                 $inc: { version: 1 }
@@ -452,7 +456,7 @@ async function processJob(db, job) {
       throw leaseLostError();
     }
 
-    const complete = counters.processed >= fresh.total;
+    const complete = cursorExhausted;
 
     const status =
       !complete || counters.failed > 0
