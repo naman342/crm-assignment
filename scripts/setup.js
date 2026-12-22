@@ -1,8 +1,10 @@
 const { spawn } = require("node:child_process");
 const { MongoClient } = require("mongodb");
 
-const MONGODB_URI = "mongodb://127.0.0.1:27017/?replicaSet=rs0";
-const DB_NAME = "crm_assignment_setup";
+const MONGODB_URI =
+  process.env.MONGODB_URI ||
+  "mongodb://127.0.0.1:27017/crm_assignment?replicaSet=rs0";
+const DB_NAME = process.env.DB_NAME || "crm_assignment";
 
 const env = {
   ...process.env,

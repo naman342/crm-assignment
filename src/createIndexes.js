@@ -41,6 +41,14 @@ async function createIndexes(db) {
           _id: -1
         },
         name: "recent"
+      },
+      {
+        key: {
+          workspaceId: 1,
+          stageId: 1,
+          createdAt: -1
+        },
+        name: "stage_recent"
       }
     ]);
 
