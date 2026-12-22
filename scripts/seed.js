@@ -8,7 +8,7 @@ const { MongoClient, ObjectId } = require("mongodb");
 const MONGO_URL = process.env.MONGODB_URI;
 const DB_NAME = process.env.DB_NAME || "crm_assignment";
 
-const TOTAL_OPPS = Number.parseInt(process.env.TOTAL_OPPS || "1200", 10);
+const TOTAL_OPPS = Number.parseInt(process.env.TOTAL_OPPS || "490000", 10);
 const SMALL_WORKSPACE_OPPS = Number.parseInt(
   process.env.SMALL_WORKSPACE_OPPS || "2000",
   10
