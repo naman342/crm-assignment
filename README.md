@@ -20,7 +20,7 @@ Design and trade-offs: [DESIGN.md](DESIGN.md). Measured numbers: [BENCHMARKS.md]
 ## Prerequisites
 
 - Node.js 20.19 or newer. The MongoDB driver refuses to load below that.
-- MongoDB 7 installed, with `mongod` and `mongosh` on your PATH.
+- MongoDB 8 installed, with `mongod` and `mongosh` on your PATH.
 - A single-node replica set. Transactions are used by the manual move and by every
   record the worker writes, so a standalone `mongod` will not work.
 
