@@ -7,7 +7,7 @@ async function connectDB() {
   await client.connect();
   console.log("MongoDB connected successfully");
 
-  return client.db(process.env.DB_NAME);
+  return client.db(process.env.DB_NAME || "crm_assignment");
 }
 
 module.exports = { connectDB };

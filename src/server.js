@@ -1,6 +1,6 @@
 
 require("dotenv").config();
-
+const PORT = Number(process.env.PORT || 3000);
 const express = require("express");
 const { connectDB } = require("./db");
 const opportunityRoutes = require("./routes/opportunityRoutes");
@@ -26,8 +26,8 @@ async function startServer() {
   try {
     db = await connectDB();
 
-    app.listen(process.env.PORT, () => {
-      console.log(`API server running on port ${process.env.PORT}`);
+    app.listen(PORT, () => {
+      console.log(`API server running on port ${PORT}`);
     });
   } catch (error) {
     console.error("Failed to start API server:", error);
